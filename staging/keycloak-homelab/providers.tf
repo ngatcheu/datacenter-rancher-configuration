@@ -5,7 +5,22 @@ terraform {
       source  = "keycloak/keycloak"
       version = "~> 5.11"
     }
+    # Secrets des clients OIDC, rangés dans Vault pour les applis (VSO).
+    vault = {
+      source  = "hashicorp/vault"
+      version = ">=4.6.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = ">=3.6.0"
+    }
   }
+}
+
+provider "vault" {
+  address      = var.vault_address
+  token        = var.vault_root_token
+  ca_cert_file = var.ca_cert_path
 }
 
 # Deux modes de connexion (README.md, « Bootstrap ») :

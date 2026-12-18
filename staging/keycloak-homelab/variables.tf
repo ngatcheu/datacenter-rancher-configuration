@@ -4,6 +4,18 @@ variable "keycloak_url" {
   default     = "https://keycloak.homelab.local"
 }
 
+variable "vault_address" {
+  description = "Adresse de Vault, où sont rangés les secrets des clients OIDC."
+  type        = string
+  default     = "https://vault.homelab.local"
+}
+
+variable "vault_root_token" {
+  description = "Token Vault (Makefile : TF_VAR_vault_root_token depuis .env)."
+  type        = string
+  sensitive   = true
+}
+
 variable "ca_cert_path" {
   description = "Certificat de la Home Lab CA, qui signe le certificat de la Gateway."
   type        = string
