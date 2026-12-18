@@ -61,3 +61,56 @@ resource "vault_kv_secret_v2" "warap_db" {
     password = var.secrets["warap_db_password"]
   })
 }
+
+# Compte admin Airflow (createUserJob, FAB) : généré ici, jamais écrit en clair dans
+# un dépôt. Lu par la HelmRelease airflow (VaultStaticSecret airflow-admin-secret dans
+# flux-system, valuesFrom). Pour le voir :
+#   vault kv get -field=adminPassword kv/middleware/staging/clusterpayload/airflow/airflow-secret
+resource "random_password" "airflow_admin" {
+  length  = 24
+  special = false
+}
+
+resource "vault_kv_secret_v2" "airflow" {
+  mount = vault_mount.kv.path
+  name  = "middleware/${local.env}/${local.cluster}/airflow/airflow-secret"
+
+  data_json = jsonencode({
+    adminPassword = random_password.airflow_admin.result
+  })
+}
+
+# Keycloak (namespace infra-auth-keycloak) : mots de passe générés ici, jamais écrits
+# en clair dans un dépôt. Clés username/password attendues telles quelles par
+# l'opérateur Keycloak (bootstrapAdmin) et par CloudNativePG (bootstrap.initdb.secret).
+#   vault kv get kv/middleware/staging/clusterpayload/keycloak/keycloak-admin-secret
+resource "random_password" "keycloak_admin" {
+  length  = 24
+  special = false
+}
+
+resource "random_password" "keycloak_db" {
+  length  = 32
+  special = false
+}
+
+# Compte admin temporaire : Keycloak demande de le remplacer par un admin permanent.
+resource "vault_kv_secret_v2" "keycloak_admin" {
+  mount = vault_mount.kv.path
+  name  = "middleware/${local.env}/${local.cluster}/keycloak/keycloak-admin-secret"
+
+  data_json = jsonencode({
+    username = "admin"
+    password = random_password.keycloak_admin.result
+  })
+}
+
+resource "vault_kv_secret_v2" "keycloak_db" {
+  mount = vault_mount.kv.path
+  name  = "middleware/${local.env}/${local.cluster}/keycloak/keycloak-db-secret"
+
+  data_json = jsonencode({
+    username = "keycloak"
+    password = random_password.keycloak_db.result
+  })
+}
