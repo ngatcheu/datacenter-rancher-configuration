@@ -1,136 +1,162 @@
-.PHONY: help \
-        bootstrap-init bootstrap-apply bootstrap-show-token bootstrap-destroy \
-        config-init config-plan config-apply config-destroy config-show-ca \
-        enrollment-init enrollment-plan enrollment-apply enrollment-destroy \
-        projects-init projects-plan projects-apply projects-destroy \
-        init plan apply destroy
+ifneq (,$(wildcard ./.env))
+	include .env
+	export
+endif
+SHELL := /bin/bash
 
-TF := terraform -chdir
+.PHONY: all
 
-BOOTSTRAP_DIR  := staging/rancher-bootstrap
-CONFIG_DIR     := staging/rancher-configuration
-ENROLLMENT_DIR := staging/rancher-enrollment
-PROJECTS_DIR   := staging/rancher-project-namespace-configuration
+export TF_VAR_ldap_service_account_password := ${ldap_service_account_password}
+export TF_VAR_ldap_service_account_username := ${ldap_service_account_username}
+export TF_VAR_ldap_service_account_username_dn := ${ldap_service_account_username_dn}
+export TF_VAR_gitlab_access_token := ${gitlab_access_token}
+export TF_VAR_vault_root_token := ${vault_root_token}
+# keycloak-homelab : admin_* au bootstrap seulement, puis client_secret (README du workspace).
+export TF_VAR_keycloak_admin_username := ${keycloak_admin_username}
+export TF_VAR_keycloak_admin_password := ${keycloak_admin_password}
+export TF_VAR_keycloak_client_secret := ${keycloak_terraform_client_secret}
+export TF_VAR_api_server_url_overrides := {"clusterrancher":"${api_server_url_override_clusterrancher}"}
+export TF_VAR_api_server_token_overrides := {"clusterrancher":"${api_server_token_override_clusterrancher}"}
 
-# Clé SSH pour l'enrôlement — peut être surchargée : make enrollment-apply SSH_KEY=~/.ssh/autre_clé
-SSH_KEY ?= ~/.ssh/id_rsa
+SSH_KEY ?= $(HOME)/.ssh/id_rsa
 
-help:
-	@echo ""
-	@echo "Usage: make <target>"
-	@echo ""
-	@echo "rancher-bootstrap (étape 1 — une seule fois) :"
-	@echo "  bootstrap-init          init"
-	@echo "  bootstrap-apply         initialise le mot de passe admin + génère le token API"
-	@echo "  bootstrap-show-token    affiche access_key et secret_key"
-	@echo "  bootstrap-destroy       destroy"
-	@echo ""
-	@echo "rancher-configuration :"
-	@echo "  config-init        init"
-	@echo "  config-plan        plan"
-	@echo "  config-apply       apply"
-	@echo "  config-destroy     destroy"
-	@echo ""
-	@echo "rancher-enrollment :"
-	@echo "  enrollment-init    init"
-	@echo "  enrollment-plan    plan"
-	@echo "  enrollment-apply   apply"
-	@echo "  enrollment-destroy destroy"
-	@echo ""
-	@echo "rancher-project-namespace-configuration :"
-	@echo "  projects-init      init"
-	@echo "  projects-plan      plan"
-	@echo "  projects-apply     apply"
-	@echo "  projects-destroy   destroy"
-	@echo ""
-	@echo "Global :"
-	@echo "  init               init tous les stacks"
-	@echo "  plan               plan config + enrollment + projects"
-	@echo "  apply              apply tous les stacks dans l'ordre"
-	@echo "  destroy            destroy tous les stacks en ordre inverse"
-	@echo ""
-	@echo "Workflow initial :"
-	@echo "  1. make bootstrap-init && make bootstrap-apply"
-	@echo "  2. make init && make apply  (token + CA cert injectés automatiquement)"
-	@echo ""
+all:
+	@echo "Choose an option: make check, <workspace>-init, <workspace>-validate, <workspace>-plan, <workspace>-apply, <workspace>-destroy"
+	@echo "Available workspaces: infrastructure, middleware, application, scheduler"
 
-# ─── RANCHER-BOOTSTRAP ───────────────────────────────────────────────────────
+check:
+	terraform -chdir=. fmt -check -recursive -write=false
+	tflint --format compact  --recursive --call-module-type=none --config $$PWD/.tflint.hcl
+	checkov --no-cert-verify --download-external-modules=false -d .
 
-bootstrap-init:
-	$(TF)=$(BOOTSTRAP_DIR) init
+rancher-bootstrap-init:
+	terraform -chdir=${env}/rancher-bootstrap init
 
-bootstrap-apply:
-	$(TF)=$(BOOTSTRAP_DIR) apply
+rancher-bootstrap-plan:
+	terraform -chdir=${env}/rancher-bootstrap plan
 
-bootstrap-show-token:
-	@echo "=== Token Key (rancher_token_key) ==="
-	@$(TF)=$(BOOTSTRAP_DIR) output -raw rancher_token_key
-	@echo ""
+rancher-bootstrap-apply:
+	terraform -chdir=${env}/rancher-bootstrap apply
 
-bootstrap-destroy:
-	$(TF)=$(BOOTSTRAP_DIR) destroy
+rancher-bootstrap-destroy:
+	terraform -chdir=${env}/rancher-bootstrap destroy
 
-# ─── RANCHER-CONFIGURATION ───────────────────────────────────────────────────
+rancher-configuration-init:
+	terraform -chdir=${env}/rancher-configuration init
 
-config-init:
-	$(TF)=$(CONFIG_DIR) init
+rancher-configuration-validate:
+	terraform -chdir=${env}/rancher-configuration validate
 
-_config-env = TF_VAR_rancher_token_key="$$($(TF)=$(BOOTSTRAP_DIR) output -raw rancher_token_key)" \
-              TF_VAR_rancher_ca_cert="$$(kubectl get secret tls-ca -n cattle-system -o jsonpath='{.data.tls\.crt}' | base64 -d)"
+rancher-configuration-plan:
+	terraform -chdir=${env}/rancher-configuration plan
 
-config-plan:
-	$(_config-env) $(TF)=$(CONFIG_DIR) plan
+rancher-configuration-apply:
+	terraform -chdir=${env}/rancher-configuration apply
 
-config-apply:
-	$(_config-env) $(TF)=$(CONFIG_DIR) apply
+rancher-configuration-destroy:
+	terraform -chdir=${env}/rancher-configuration destroy
 
-config-destroy:
-	$(_config-env) $(TF)=$(CONFIG_DIR) destroy
+rancher-project-namespace-configuration-init:
+	terraform -chdir=${env}/rancher-project-namespace-configuration init
 
-# Extrait le CA cert depuis le serveur Rancher → à coller dans terraform.tfvars (rancher_ca_cert)
-config-show-ca:
-	@echo "=== Tentative extraction CA via TLS chain ==="
-	@echo "(Si vide : le serveur n'envoie pas la chaîne complète → utiliser SSH sur le cluster Rancher)"
-	@openssl s_client -connect rancher.homelab.local:443 -showcerts </dev/null 2>/dev/null \
-	  | awk 'BEGIN{c="";last=""} /BEGIN CERTIFICATE/{c=""} {c=c$$0"\n"} /END CERTIFICATE/{last=c} END{printf "%s",last}'
-	@echo ""
-	@echo "→ Ou directement depuis kubectl :"
-	@echo "  kubectl get secret tls-ca -n cattle-system -o jsonpath='{.data.tls\\.crt}' | base64 -d"
+rancher-project-namespace-configuration-validate:
+	terraform -chdir=${env}/rancher-project-namespace-configuration validate
 
-# ─── RANCHER-ENROLLMENT ──────────────────────────────────────────────────────
+rancher-project-namespace-configuration-plan:
+	terraform -chdir=${env}/rancher-project-namespace-configuration plan
 
-enrollment-init:
-	$(TF)=$(ENROLLMENT_DIR) init
+rancher-project-namespace-configuration-apply:
+	terraform -chdir=${env}/rancher-project-namespace-configuration apply
 
-enrollment-plan:
-	TF_VAR_ssh_private_key="$$(cat $(SSH_KEY))" $(TF)=$(ENROLLMENT_DIR) plan
+rancher-project-namespace-configuration-destroy:
+	terraform -chdir=${env}/rancher-project-namespace-configuration destroy
 
-enrollment-apply:
-	TF_VAR_ssh_private_key="$$(cat $(SSH_KEY))" $(TF)=$(ENROLLMENT_DIR) apply
+ctain-workspace-configuration-init:
+	terraform -chdir=${env}/ctain-workspace-configuration init
 
-enrollment-destroy:
-	TF_VAR_ssh_private_key="$$(cat $(SSH_KEY))" $(TF)=$(ENROLLMENT_DIR) destroy
+ctain-workspace-configuration-validate:
+	terraform -chdir=${env}/ctain-workspace-configuration validate
 
-# ─── RANCHER-PROJECT-NAMESPACE-CONFIGURATION ─────────────────────────────────
+ctain-workspace-configuration-plan:
+	terraform -chdir=${env}/ctain-workspace-configuration plan
 
-projects-init:
-	$(TF)=$(PROJECTS_DIR) init
+ctain-workspace-configuration-apply:
+	terraform -chdir=${env}/ctain-workspace-configuration apply
 
-projects-plan:
-	$(TF)=$(PROJECTS_DIR) plan
+ctain-workspace-configuration-destroy:
+	terraform -chdir=${env}/ctain-workspace-configuration destroy
 
-projects-apply:
-	$(TF)=$(PROJECTS_DIR) apply
+rancher-enrollment-kubeconfig:
+	$(eval TOKEN := $(shell terraform -chdir=${env}/rancher-bootstrap output -raw rancher_token))
+	@curl -sk -H "Authorization: Bearer $(TOKEN)" \
+	  -X POST https://rancher.homelab.local/v3/clusters/local?action=generateKubeconfig \
+	  | python3 -c "import sys,json; print(json.load(sys.stdin)['config'])" \
+	  > ${env}/rancher-enrollment/kubeconfig-local.yaml
+	@echo "kubeconfig-local.yaml generated"
 
-projects-destroy:
-	$(TF)=$(PROJECTS_DIR) destroy
+rancher-enrollment-init:
+	terraform -chdir=${env}/rancher-enrollment init
 
-# ─── GLOBAL ──────────────────────────────────────────────────────────────────
+rancher-enrollment-validate:
+	terraform -chdir=${env}/rancher-enrollment validate
 
-init: config-init enrollment-init projects-init
+rancher-enrollment-plan:
+	@printf 'ssh_private_key = <<-EOT\n%s\nEOT\n' "$$(cat $(SSH_KEY))" > ${env}/rancher-enrollment/secrets.auto.tfvars
+	terraform -chdir=${env}/rancher-enrollment plan
+	@rm -f ${env}/rancher-enrollment/secrets.auto.tfvars
 
-plan: config-plan enrollment-plan projects-plan
+rancher-enrollment-apply:
+	@printf 'ssh_private_key = <<-EOT\n%s\nEOT\n' "$$(cat $(SSH_KEY))" > ${env}/rancher-enrollment/secrets.auto.tfvars
+	terraform -chdir=${env}/rancher-enrollment apply
+	@rm -f ${env}/rancher-enrollment/secrets.auto.tfvars
 
-apply: config-apply enrollment-apply projects-apply
+rancher-enrollment-destroy:
+	@printf 'ssh_private_key = <<-EOT\n%s\nEOT\n' "$$(cat $(SSH_KEY))" > ${env}/rancher-enrollment/secrets.auto.tfvars
+	terraform -chdir=${env}/rancher-enrollment destroy
+	@rm -f ${env}/rancher-enrollment/secrets.auto.tfvars
 
-destroy: projects-destroy enrollment-destroy config-destroy
+vault-hcp-init:
+	terraform -chdir=${env}/vault-hcp init 
+
+vault-hcp-validate:
+	terraform -chdir=${env}/vault-hcp validate
+
+vault-hcp-plan:
+	terraform -chdir=${env}/vault-hcp plan
+
+vault-hcp-apply:
+	terraform -chdir=${env}/vault-hcp apply
+
+vault-hcp-destroy:
+	terraform -chdir=${env}/vault-hcp destroy
+
+vault-homelab-init:
+	terraform -chdir=${env}/vault-homelab init
+
+vault-homelab-validate:
+	terraform -chdir=${env}/vault-homelab validate
+
+vault-homelab-plan:
+	terraform -chdir=${env}/vault-homelab plan
+
+vault-homelab-apply:
+	terraform -chdir=${env}/vault-homelab apply
+
+vault-homelab-destroy:
+	terraform -chdir=${env}/vault-homelab destroy
+
+keycloak-homelab-init:
+	terraform -chdir=${env}/keycloak-homelab init
+
+keycloak-homelab-validate:
+	terraform -chdir=${env}/keycloak-homelab validate
+
+keycloak-homelab-plan:
+	terraform -chdir=${env}/keycloak-homelab plan
+
+keycloak-homelab-apply:
+	terraform -chdir=${env}/keycloak-homelab apply
+
+keycloak-homelab-destroy:
+	terraform -chdir=${env}/keycloak-homelab destroy
+
