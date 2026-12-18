@@ -1,5 +1,5 @@
-variable "rancher_bootstrap_initial_password" {
-  description = "Mot de passe initial Rancher (bootstrapPassword du HelmRelease FluxCD)"
+variable "rancher_bootstrap_password" {
+  description = "Mot de passe bootstrap initial défini dans le chart Rancher (bootstrapPassword)"
   type        = string
   sensitive   = true
 }

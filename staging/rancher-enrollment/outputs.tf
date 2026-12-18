@@ -7,3 +7,4 @@ output "enrollment_status" {
   description = "Statut de l'enrollment de chaque cluster"
   value       = module.rancher_enrollment.enrollment_status
 }
+

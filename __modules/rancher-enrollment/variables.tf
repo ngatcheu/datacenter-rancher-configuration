@@ -1,11 +1,10 @@
 variable "clusters_to_enroll" {
-  description = "Map of clusters to enroll with their enrollment commands and master IPs"
+  description = "Map of remote clusters to enroll (SSH). Must only contain clusters with master_ip != \"local\"."
   type = map(object({
     kubectl_command = string
     manifest_url    = string
     master_ip       = string
     master_user     = string
-    is_local        = optional(bool, false)
   }))
 }
 
@@ -21,8 +20,15 @@ variable "ssh_timeout" {
   default     = "5m"
 }
 
-variable "extra_hosts" {
-  description = "Entrées /etc/hosts à ajouter sur chaque nœud avant l'enrôlement (ex: {\"rancher.homelab.local\" = \"192.168.1.200\"})"
-  type        = map(string)
-  default     = {}
+variable "rancher_host_ip" {
+  description = "IP de Rancher à injecter dans /etc/hosts des nodes si DNS non configuré"
+  type        = string
+  default     = ""
+}
+
+variable "rancher_ca_cert" {
+  description = "Rancher CA certificate (PEM) to create tls-ca secret in cattle-system on downstream clusters"
+  type        = string
+  sensitive   = true
+  default     = ""
 }

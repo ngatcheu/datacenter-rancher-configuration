@@ -8,7 +8,9 @@ terraform {
   }
 }
 
+# Mode bootstrap — utilise le mot de passe initial pour créer le token API
 provider "rancher2" {
+  alias     = "bootstrap"
   api_url   = "https://rancher.homelab.local"
   insecure  = true
   bootstrap = true

@@ -1,23 +1,13 @@
-locals {
-  # Clusters avec SSH (master_ip renseigné et non "local") — pas de local-exec en CI
-  remote_clusters = {
-    for k, v in var.clusters_to_enroll : k => v
-    if v.master_ip != "" && v.master_ip != "local"
-  }
-}
-
-# Téléchargement du manifest d'enrollment depuis la machine Terraform (qui a accès à Rancher)
-data "http" "rancher_manifest" {
-  for_each = local.remote_clusters
-
-  url = each.value.manifest_url
-
-  # Autorise les certificats auto-signés (homelab)
-  insecure = true
-}
-
 resource "terraform_data" "enroll_cluster" {
-  for_each = local.remote_clusters
+  for_each = var.clusters_to_enroll
+
+  input = {
+    master_ip       = each.value.master_ip
+    master_user     = each.value.master_user
+    manifest_url    = each.value.manifest_url
+    ssh_private_key = var.ssh_private_key
+    ssh_timeout     = var.ssh_timeout
+  }
 
   triggers_replace = [
     each.value.kubectl_command
@@ -25,42 +15,45 @@ resource "terraform_data" "enroll_cluster" {
 
   connection {
     type        = "ssh"
-    host        = each.value.master_ip
-    user        = each.value.master_user
-    private_key = var.ssh_private_key
-    timeout     = var.ssh_timeout
-  }
-
-  # Ajout des entrées /etc/hosts manquantes (idempotent)
-  provisioner "remote-exec" {
-    inline = [for hostname, ip in var.extra_hosts :
-      "grep -qF '${ip} ${hostname}' /etc/hosts || echo '${ip} ${hostname}' | sudo tee -a /etc/hosts"
-    ]
-  }
-
-  # Upload du manifest depuis la machine Terraform → pas de curl depuis le nœud
-  provisioner "file" {
-    content     = data.http.rancher_manifest[each.key].response_body
-    destination = "/tmp/rancher-agent-${each.key}.yaml"
+    host        = self.input.master_ip
+    user        = self.input.master_user
+    private_key = self.input.ssh_private_key
+    timeout     = self.input.ssh_timeout
   }
 
   provisioner "remote-exec" {
     inline = [
       "set -e",
       "KUBECTL='/var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml'",
-      "if sudo $KUBECTL get namespace cattle-system 2>/dev/null; then",
-      "  if sudo $KUBECTL get deployment cattle-cluster-agent -n cattle-system 2>/dev/null; then",
-      "    echo 'Cluster ${each.key} already enrolled (cattle-system and agent present), skipping.'",
-      "    rm -f /tmp/rancher-agent-${each.key}.yaml",
-      "    exit 0",
-      "  fi",
-      "  echo 'ERROR: namespace cattle-system exists but cluster not fully enrolled. Wait for cleanup or fix manually.'",
-      "  exit 1",
+      var.rancher_host_ip != "" ? "grep -q 'rancher.homelab.local' /etc/hosts || echo '${var.rancher_host_ip} rancher.homelab.local' >> /etc/hosts" : "echo 'No rancher_host_ip provided, skipping hosts entry'",
+      "if sudo $KUBECTL get deployment cattle-cluster-agent -n cattle-system 2>/dev/null; then",
+      "  echo 'Cluster ${each.key} already enrolled, skipping.'",
+      "  exit 0",
       "fi",
+      "echo 'Creating cattle-system namespace...'",
+      "sudo $KUBECTL create namespace cattle-system --dry-run=client -o yaml | sudo $KUBECTL apply -f -",
+      var.rancher_ca_cert != "" ? "echo 'Creating tls-ca secret...' && echo '${var.rancher_ca_cert}' | sudo $KUBECTL create secret generic tls-ca --from-file=cacerts.pem=/dev/stdin -n cattle-system --dry-run=client -o yaml | sudo $KUBECTL apply -f -" : "echo 'No CA cert provided, skipping tls-ca secret creation'",
       "echo 'Enrolling cluster ${each.key} into Rancher...'",
-      "sudo $KUBECTL apply -f /tmp/rancher-agent-${each.key}.yaml",
-      "rm -f /tmp/rancher-agent-${each.key}.yaml",
+      "curl --insecure -sfL ${self.input.manifest_url} | sudo $KUBECTL apply -f -",
       "echo 'Enrollment command executed for ${each.key}'"
+    ]
+  }
+
+  provisioner "remote-exec" {
+    when = destroy
+    inline = [
+      "KUBECTL='/var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml'",
+      "if sudo $KUBECTL get namespace cattle-system 2>/dev/null; then",
+      "  echo 'Unenrolling cluster ${each.key} from Rancher...'",
+      "  curl --insecure -sfL ${self.input.manifest_url} | sudo $KUBECTL delete -f - || true",
+      "  sudo $KUBECTL delete namespace cattle-system --ignore-not-found --timeout=60s || true",
+      "  echo 'Cluster ${each.key} unenrolled successfully'",
+      "else",
+      "  echo 'cattle-system not found, nothing to clean up'",
+      "fi",
+      "echo 'Cleaning up Rancher webhooks...'",
+      "sudo $KUBECTL delete validatingwebhookconfiguration rancher.cattle.io --ignore-not-found || true",
+      "sudo $KUBECTL delete mutatingwebhookconfiguration rancher.cattle.io --ignore-not-found || true"
     ]
   }
 }

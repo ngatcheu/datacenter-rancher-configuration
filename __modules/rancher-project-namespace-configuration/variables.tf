@@ -50,3 +50,18 @@ variable "project_description" {
   description = "A description for the Rancher project."
   type        = string
 }
+
+variable "env" {
+  type        = string
+  description = "Environnement"
+
+  validation {
+    condition     = contains(["staging", "production"], var.env)
+    error_message = "env must be either 'staging' or 'production'."
+  }
+}
+
+variable "cluster_name" {
+  type        = string
+  description = "Cluster name"
+}

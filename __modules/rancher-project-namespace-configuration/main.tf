@@ -63,4 +63,3 @@ resource "rancher2_cluster_role_template_binding" "cluster_binding" {
   cluster_id         = var.cluster_id
   group_principal_id = "openldap_group://CN=${each.value.group},OU=${each.value.train},OU=DSI-TRAINS,OU=Ressources,DC=sacem,DC=fr"
 }
-

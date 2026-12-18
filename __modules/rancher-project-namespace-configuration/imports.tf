@@ -6,3 +6,7 @@ data "rancher2_role_template" "user_permissions_project" {
   name = "user"
 }
 
+
+data "rancher2_role_template" "cicd" {
+  name = "cicd"
+}
