@@ -10,6 +10,11 @@ terraform {
       source  = "hashicorp/vault"
       version = ">=4.6.0"
     }
+    # Configuration de la connexion OIDC de Harbor (harbor-oidc.tf).
+    harbor = {
+      source  = "goharbor/harbor"
+      version = "~> 3.10"
+    }
     random = {
       source  = "hashicorp/random"
       version = ">=3.6.0"

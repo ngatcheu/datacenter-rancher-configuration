@@ -68,3 +68,14 @@ application OTP (Aegis, Google Authenticator…). Le flux `browser` demande ensu
 Lecture seule : mots de passe, comptes et groupes se gèrent dans OpenLDAP
 (datacenter-openldap-playbooks). Keycloak importe les comptes à la première connexion et
 resynchronise les modifications toutes les heures (complet toutes les 24 h).
+
+## Prérequis Harbor (harbor-oidc.tf)
+
+Le provider `goharbor/harbor` n'accepte pas de CA personnalisée : la machine qui lance
+Terraform doit faire confiance à la CA du homelab (une seule fois, sous WSL/Ubuntu) :
+
+```bash
+sudo cp ../../../terragrunt_cluster_kubernetes/live/production/payload/rke2/homelab-ca.crt \
+  /usr/local/share/ca-certificates/homelab-ca.crt
+sudo update-ca-certificates
+```
