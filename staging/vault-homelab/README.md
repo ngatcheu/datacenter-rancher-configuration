@@ -251,3 +251,17 @@ Mettre à jour `.env` si le root token change :
 ```bash
 vault_root_token=<nouveau_token>
 ```
+
+## Rotation du mot de passe admin Harbor
+
+Harbor ne lit `harborAdminPassword` qu'à sa première installation : changer la valeur
+dans Vault ne suffit pas, il faut aussi l'appliquer dans Harbor.
+
+```bash
+terraform -chdir=staging/vault-homelab apply -replace=random_password.harbor_admin
+staging/vault-homelab/scripts/rotate-harbor-admin.sh
+```
+
+Le script prend l ancien mot de passe dans la version précédente du secret Vault.
+Harbor lit ensuite le mot de passe dans le secret harbor-secret (VSO), via
+`existingSecretAdminPassword` dans `cluster-payload/platform/harbor/values.yaml`.

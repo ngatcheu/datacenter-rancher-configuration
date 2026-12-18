@@ -22,12 +22,20 @@ resource "vault_kv_secret_v2" "phpipam" {
   })
 }
 
+# Mot de passe admin de Harbor généré ici (l'ancien, dans secrets.auto.tfvars, a fuité).
+# Harbor ne le lit qu'à sa première installation : après un changement, l'appliquer
+# aussi dans Harbor via l'API (voir README.md, « Rotation du mot de passe admin Harbor »).
+resource "random_password" "harbor_admin" {
+  length  = 32
+  special = false
+}
+
 resource "vault_kv_secret_v2" "harbor" {
   mount = vault_mount.kv.path
   name  = "middleware/${local.env}/${local.cluster}/harbor/harbor-secret"
 
   data_json = jsonencode({
-    harborAdminPassword = var.secrets["harbor_admin_password"]
+    harborAdminPassword = random_password.harbor_admin.result
     secretKey           = var.secrets["harbor_secret_key"]
   })
 }
