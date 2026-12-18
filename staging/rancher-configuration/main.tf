@@ -1,6 +1,15 @@
 module "rancher_configuration" {
   source = "../../__modules/rancher-configuration"
 
+  # Connexion via Keycloak (OTP + SSO) au lieu de LDAP direct.
+  auth_provider = "generic_oidc"
+  oidc = {
+    issuer        = "https://keycloak.homelab.local/realms/homelab"
+    client_id     = "rancher"
+    client_secret = data.terraform_remote_state.keycloak_homelab.outputs.rancher_client_secret
+    rancher_url   = "https://rancher.homelab.local/verify-auth"
+  }
+
   ldap_service_account_username_dn = "cn=admin,dc=homelab,dc=local"
   ldap_service_account_username    = "admin"
   ldap_service_account_password    = var.ldap_service_account_password

@@ -16,3 +16,4 @@ resource "rancher2_cluster_role_template_binding" "role_by_cluster" {
   role_template_id   = each.value.role_template_id
   group_principal_id = each.value.group_principal_id
 }
+

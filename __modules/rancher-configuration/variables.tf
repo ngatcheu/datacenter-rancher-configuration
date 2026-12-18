@@ -11,13 +11,7 @@ variable "ldap_service_account_username" {
 }
 
 variable "ldap_service_account_password" {
-  description = "Mot de passe du compte de service LDAP (rootDN)"
-  type        = string
-  sensitive   = true
-}
-
-variable "ldap_test_password" {
-  description = "Mot de passe de l'utilisateur de test LDAP (test_username)"
+  description = "Mot de passe du compte de service LDAP"
   type        = string
   sensitive   = true
 }
@@ -59,16 +53,32 @@ variable "feature_flags" {
 variable "ldap" {
   description = "Configuration de la connexion LDAP"
   type = object({
-    url               = string
-    port              = number
-    user_search_base  = string
-    group_search_base = string
+    url           = string
+    port          = number
+    base_dn       = string
+    test_username = string
+    test_password = string
   })
 }
 
-variable "rancher_ca_cert" {
-  description = "Contenu PEM du CA certificate de Rancher (setting cacerts). Vide = désactivé."
+variable "auth_provider" {
+  description = "Fournisseur d'identité de Rancher : openldap (LDAP direct) ou generic_oidc (Keycloak). Un seul actif à la fois."
   type        = string
-  sensitive   = true
-  default     = ""
+  default     = "openldap"
+  validation {
+    condition     = contains(["openldap", "generic_oidc"], var.auth_provider)
+    error_message = "auth_provider doit valoir openldap ou generic_oidc."
+  }
+}
+
+variable "oidc" {
+  description = "Connexion OIDC (Keycloak), utilisée si auth_provider = generic_oidc."
+  type = object({
+    issuer        = string
+    client_id     = string
+    client_secret = string
+    rancher_url   = string
+  })
+  default   = null
+  sensitive = true
 }

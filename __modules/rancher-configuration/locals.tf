@@ -7,7 +7,7 @@ locals {
         name               = "${cluster_key}-${owner_key}-owner"
         cluster_id         = rancher2_cluster.downstream_cluster[cluster_key].id
         role_template_id   = "cluster-owner"
-        group_principal_id = "openldap_group://cn=${owner_value.group},${var.ldap.group_search_base}"
+        group_principal_id = var.auth_provider == "openldap" ? "openldap_group://cn=${owner_value.group},ou=${owner_value.train},${var.ldap.base_dn}" : "genericoidc_group://${owner_value.group}"
       }
     ]
   ])

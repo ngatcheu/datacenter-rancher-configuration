@@ -90,3 +90,68 @@ resource "rancher2_role_template" "cluster_reader" {
     verbs      = ["get", "list", "watch"]
   }
 }
+
+
+resource "rancher2_role_template" "cicd_project" {
+  name        = "cicd"
+  context     = "project"
+  description = "Full project deployment access for CICD pipelines. Cannot create namespaces."
+
+  # Core resources (excluding namespaces)
+  rules {
+    api_groups = [""]
+    resources = [
+      "pods", "pods/*",
+      "configmaps",
+      "secrets",
+      "services",
+      "endpoints",
+      "persistentvolumeclaims",
+      "serviceaccounts",
+      "events",
+      "resourcequotas",
+      "limitranges",
+      "replicationcontrollers"
+    ]
+    verbs = ["*"]
+  }
+
+  # Read-only access to namespaces
+  rules {
+    api_groups = [""]
+    resources  = ["namespaces"]
+    verbs      = ["get", "list", "watch"]
+  }
+
+  # All other API groups - full access
+  rules {
+    api_groups = ["apps", "batch", "extensions"]
+    resources  = ["*"]
+    verbs      = ["*"]
+  }
+
+  rules {
+    api_groups = ["networking.k8s.io"]
+    resources  = ["*"]
+    verbs      = ["*"]
+  }
+
+  rules {
+    api_groups = ["autoscaling"]
+    resources  = ["*"]
+    verbs      = ["*"]
+  }
+
+  rules {
+    api_groups = ["policy"]
+    resources  = ["*"]
+    verbs      = ["*"]
+  }
+
+  rules {
+    api_groups = ["rbac.authorization.k8s.io"]
+    resources  = ["roles", "rolebindings"]
+    verbs      = ["*"]
+  }
+
+}
