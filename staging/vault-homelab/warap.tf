@@ -81,3 +81,24 @@ resource "vault_kv_secret_v2" "warap_external" {
     ignore_changes = [data_json]
   }
 }
+
+# --- Clé de déploiement GitHub (lecture seule) pour le build des images (Argo Workflows) ---
+# Le dépôt warap-application est privé. La clé privée ne quitte jamais Vault ; la clé
+# publique (output warap_git_deploy_public_key) s'ajoute à la main dans GitHub :
+# Settings → Deploy keys → Add deploy key, SANS cocher « Allow write access ».
+resource "tls_private_key" "warap_git" {
+  algorithm = "ED25519"
+}
+
+resource "vault_kv_secret_v2" "warap_git" {
+  mount = vault_mount.kv.path
+  name  = "warap/${local.env}/${local.cluster}/warap/warap-git"
+  data_json = jsonencode({
+    ssh-privatekey = tls_private_key.warap_git.private_key_openssh
+  })
+}
+
+output "warap_git_deploy_public_key" {
+  description = "Clé publique à ajouter en Deploy key (lecture seule) sur ngatcheu/warap-application"
+  value       = tls_private_key.warap_git.public_key_openssh
+}

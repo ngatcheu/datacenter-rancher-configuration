@@ -73,6 +73,14 @@ resource "vault_kv_secret_v2" "harbor_warap_push" {
     registry = local.harbor_registry
     username = harbor_robot_account.warap_push.full_name
     password = random_password.harbor_warap_push.result
+    # Format ~/.docker/config.json, monté tel quel dans les pods de build (BuildKit).
+    "config.json" = jsonencode({
+      auths = {
+        (local.harbor_registry) = {
+          auth = base64encode("${harbor_robot_account.warap_push.full_name}:${random_password.harbor_warap_push.result}")
+        }
+      }
+    })
   })
 }
 
