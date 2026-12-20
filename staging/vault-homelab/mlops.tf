@@ -29,23 +29,25 @@ resource "vault_kv_secret_v2" "seaweedfs_s3_config" {
           }]
           actions = ["Admin", "Read", "Write", "List", "Tagging"]
         },
-        # Warap (warap.tf) : limité à son bucket.
+        # Warap (warap.tf) : limité à ses deux buckets.
         {
           name = "warap"
           credentials = [{
             accessKey = random_password.s3_warap_access_key.result
             secretKey = random_password.s3_warap_secret_key.result
           }]
-          actions = [
-            "Admin:warap-media", "Read:warap-media", "Write:warap-media",
-            "List:warap-media", "Tagging:warap-media",
-          ]
+          actions = flatten([
+            for b in ["warap-media", "warap-public"] : [
+              "Admin:${b}", "Read:${b}", "Write:${b}", "List:${b}", "Tagging:${b}",
+            ]
+          ])
         },
-        # Lecture anonyme des seuls médias publics de Warap (photos de profil, etc.).
-        # Les documents KYC (préfixe private/) restent privés.
+        # Lecture anonyme du seul bucket public de Warap (photos de profil, etc.).
+        # SeaweedFS n'applique pas une restriction par préfixe : d'où un bucket dédié.
+        # warap-media (documents KYC) reste entièrement privé.
         {
           name    = "anonymous"
-          actions = ["Read:warap-media/public/"]
+          actions = ["Read:warap-public"]
         },
       ]
     })
