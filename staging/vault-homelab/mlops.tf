@@ -20,14 +20,34 @@ resource "vault_kv_secret_v2" "seaweedfs_s3_config" {
   name  = "middleware/${local.env}/${local.cluster}/seaweedfs/seaweedfs-s3-config"
   data_json = jsonencode({
     seaweedfs_s3_config = jsonencode({
-      identities = [{
-        name = "mlflow"
-        credentials = [{
-          accessKey = random_password.s3_mlflow_access_key.result
-          secretKey = random_password.s3_mlflow_secret_key.result
-        }]
-        actions = ["Admin", "Read", "Write", "List", "Tagging"]
-      }]
+      identities = [
+        {
+          name = "mlflow"
+          credentials = [{
+            accessKey = random_password.s3_mlflow_access_key.result
+            secretKey = random_password.s3_mlflow_secret_key.result
+          }]
+          actions = ["Admin", "Read", "Write", "List", "Tagging"]
+        },
+        # Warap (warap.tf) : limité à son bucket.
+        {
+          name = "warap"
+          credentials = [{
+            accessKey = random_password.s3_warap_access_key.result
+            secretKey = random_password.s3_warap_secret_key.result
+          }]
+          actions = [
+            "Admin:warap-media", "Read:warap-media", "Write:warap-media",
+            "List:warap-media", "Tagging:warap-media",
+          ]
+        },
+        # Lecture anonyme des seuls médias publics de Warap (photos de profil, etc.).
+        # Les documents KYC (préfixe private/) restent privés.
+        {
+          name    = "anonymous"
+          actions = ["Read:warap-media/public/"]
+        },
+      ]
     })
   })
 }

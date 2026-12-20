@@ -60,15 +60,7 @@ resource "vault_kv_secret_v2" "rancher" {
   })
 }
 
-resource "vault_kv_secret_v2" "warap_db" {
-  mount = vault_mount.kv.path
-  name  = "warap/${local.env}/${local.cluster}/warap/warap-db-secret"
-
-  data_json = jsonencode({
-    username = var.secrets["warap_db_username"]
-    password = var.secrets["warap_db_password"]
-  })
-}
+# vault_kv_secret_v2.warap_db : déplacé dans warap.tf (mot de passe généré).
 
 # Compte admin Airflow (createUserJob, FAB) : généré ici, jamais écrit en clair dans
 # un dépôt. Lu par la HelmRelease airflow (VaultStaticSecret airflow-admin-secret dans
